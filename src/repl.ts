@@ -55,17 +55,24 @@ import {
 
 export { InputBuffer };
 
-// Constants for REPL operation
-const DEFAULT_CRON_CHECK_INTERVAL_MS = 60000; // 60 seconds
+const DEFAULT_CRON_CHECK_INTERVAL_MS = 60000;
 
-mkdirSync(config.dataDir, { recursive: true });
-mkdirSync(join(config.dataDir, "ipc"), { recursive: true });
+let db: Database.Database;
 
-const db = new Database(join(config.dataDir, "nixbot.db"));
+export function initDb(): void {
+  mkdirSync(config.dataDir, { recursive: true });
+  mkdirSync(join(config.dataDir, "ipc"), { recursive: true });
 
-initGroupsTable(db);
-initCronTable(db);
-initTapeTable(db);
+  db = new Database(join(config.dataDir, "nixbot.db"));
+
+  initGroupsTable(db);
+  initCronTable(db);
+  initTapeTable(db);
+}
+
+export function getDb(): Database.Database {
+  return db;
+}
 
 export function ensureGroup(name: string): void {
   const { groupPath } = ensureGroupDir(config.groupsDir, name);
@@ -418,6 +425,7 @@ export async function repl(llmConfig: LLMConfig): Promise<void> {
     const input = await question(`[${currentGroup}]> `);
 
     if (input.startsWith("/quit") || input.startsWith("/exit")) {
+      stopScheduler();
       rl.close();
       console.log("Goodbye!");
       break;

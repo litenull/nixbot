@@ -5,6 +5,8 @@ import {
   processMessage,
   ensureDefaultGroups,
   ensureGroup,
+  initDb,
+  stopScheduler,
 } from "./repl.js";
 import { LLMConfig } from "./llm.js";
 import { loadCredentials } from "./credentials.js";
@@ -41,6 +43,7 @@ async function main(): Promise<void> {
       baseUrl: process.env.NIXBOT_LLM_BASE_URL,
     };
 
+    initDb();
     ensureDefaultGroups();
 
     stopPlugins = await startPlugins({
@@ -52,6 +55,17 @@ async function main(): Promise<void> {
       ensureGroup,
       log: (message: string) => console.log(message),
     });
+
+    const shutdown = async () => {
+      stopScheduler();
+      if (stopPlugins) {
+        await stopPlugins();
+      }
+      process.exit(0);
+    };
+
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
 
     await repl(llmConfig);
   } finally {

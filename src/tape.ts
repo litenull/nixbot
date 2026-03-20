@@ -182,7 +182,8 @@ export function queryTapeLog(
 
   if (options.search) {
     sql += " AND content LIKE ?";
-    params.push(`%${options.search}%`);
+    const escaped = options.search.replace(/[%_\\]/g, "\\$&");
+    params.push(`%${escaped}%`);
   }
 
   sql += " ORDER BY created_at DESC";

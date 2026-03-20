@@ -10,23 +10,16 @@ function getNixbotDir(): string {
   return path.join(os.homedir(), ".nixbot");
 }
 
-let _nixbotDir: string | null = null;
-let _keyFile: string | null = null;
-let _credsFile: string | null = null;
-
 function getPaths(): { nixbotDir: string; keyFile: string; credsFile: string } {
-  if (!_nixbotDir) {
-    _nixbotDir = getNixbotDir();
-    _keyFile = path.join(_nixbotDir, "key");
-    _credsFile = path.join(_nixbotDir, "credentials.json");
-  }
-  return { nixbotDir: _nixbotDir!, keyFile: _keyFile!, credsFile: _credsFile! };
+  const nixbotDir = getNixbotDir();
+  return {
+    nixbotDir,
+    keyFile: path.join(nixbotDir, "key"),
+    credsFile: path.join(nixbotDir, "credentials.json"),
+  };
 }
 
 export function resetPaths(): void {
-  _nixbotDir = null;
-  _keyFile = null;
-  _credsFile = null;
   key = null;
   credentials = new Map();
 }
@@ -266,7 +259,8 @@ export function maskCredentials(text: string, vars: string[]): string {
   for (const varName of vars) {
     const value = credentials.get(varName)?.value;
     if (value && masked.includes(value)) {
-      masked = masked.split(value).join("***");
+      const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      masked = masked.replace(new RegExp(escaped, "g"), "***");
     }
   }
 

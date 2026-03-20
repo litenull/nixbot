@@ -7,8 +7,9 @@ import { InputBuffer } from "./input-buffer.js";
 import { getErrorMessage } from "./utils.js";
 
 // Constants for sandbox execution
-const DEFAULT_TIMEOUT_MS = 60000; // 60 seconds
-const DEFAULT_POLL_INTERVAL_MS = 500; // 0.5 seconds
+const DEFAULT_TIMEOUT_MS = 60000;
+const DEFAULT_POLL_INTERVAL_MS = 500;
+const SIGKILL_DELAY_MS = 5000;
 
 export interface EnvBlocklistEntry {
   pattern: RegExp;
@@ -103,6 +104,10 @@ export function runInSandbox(
 
     const timer = setTimeout(() => {
       proc.kill("SIGTERM");
+      const killTimer = setTimeout(() => {
+        proc.kill("SIGKILL");
+      }, SIGKILL_DELAY_MS);
+      proc.on("close", () => clearTimeout(killTimer));
       stderr += "\n[Timeout]";
     }, timeout);
 

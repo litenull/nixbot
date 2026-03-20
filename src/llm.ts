@@ -1,26 +1,19 @@
-import { z } from "zod";
 import { request } from "https";
 import { request as httpRequest } from "http";
 
 const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const OPENAI_BASE_URL = "https://api.openai.com";
 
-// Constants for LLM API
 const DEFAULT_MAX_TOKENS = 4096;
+const REQUEST_TIMEOUT_MS = 120000;
+const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
 
-const Message = z.object({
-  role: z.enum(["system", "user", "assistant"]),
-  content: z.string(),
-});
-
-const _ChatRequest = z.object({
-  model: z.string(),
-  messages: z.array(Message),
-  max_tokens: z.number().optional(),
-  temperature: z.number().optional(),
-});
-
-type ChatRequestType = z.infer<typeof _ChatRequest>;
+interface ChatRequestType {
+  model: string;
+  messages: Array<{ role: string; content: string }>;
+  max_tokens?: number;
+  temperature?: number;
+}
 
 export interface LLMConfig {
   provider: "anthropic" | "openai" | "openai-compatible";
@@ -37,15 +30,35 @@ function makeRequest(
   return new Promise((resolve, reject) => {
     const isHttps = url.startsWith("https");
     const req = isHttps
-      ? request(url, { method: "POST", headers })
-      : httpRequest(url, { method: "POST", headers });
+      ? request(url, { method: "POST", headers, timeout: REQUEST_TIMEOUT_MS })
+      : httpRequest(url, {
+          method: "POST",
+          headers,
+          timeout: REQUEST_TIMEOUT_MS,
+        });
+
+    const timer = setTimeout(() => {
+      req.destroy(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS}ms`));
+    }, REQUEST_TIMEOUT_MS);
+
+    let totalSize = 0;
 
     req.on("response", (res) => {
       let data = "";
       res.on("data", (chunk) => {
+        totalSize += chunk.length;
+        if (totalSize > MAX_RESPONSE_SIZE) {
+          req.destroy(
+            new Error(
+              `Response too large (exceeded ${MAX_RESPONSE_SIZE} bytes)`,
+            ),
+          );
+          return;
+        }
         data += chunk;
       });
       res.on("end", () => {
+        clearTimeout(timer);
         if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
           resolve(data);
         } else {
@@ -54,7 +67,10 @@ function makeRequest(
       });
     });
 
-    req.on("error", reject);
+    req.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
     req.write(body);
     req.end();
   });
